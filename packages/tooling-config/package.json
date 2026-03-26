@@ -1,0 +1,35 @@
+{
+	"name": "@tealdeer/tooling-config",
+	"version": "0.0.0",
+	"private": true,
+	"scripts": {
+		"lint": "prettier --check .",
+		"fix": "prettier --write ."
+	},
+	"exports": {
+		"./eslint/*": "./eslint/*",
+		"./typescript/*": "./typescript/*",
+		"./prettier.config.mts": "./prettier.config.mts"
+	},
+	"files": [
+		"eslint/",
+		"typescript/",
+		"prettier.config.mts"
+	],
+	"devDependencies": {
+		"@eslint/eslintrc": "^3",
+		"@eslint/js": "^9.38.0",
+		"@next/eslint-plugin-next": "^15.5.6",
+		"@tsconfig/next": "^2.0.3",
+		"eslint": "^9.38.0",
+		"eslint-config-next": "^15.5.6",
+		"eslint-config-prettier": "^10.1.8",
+		"eslint-plugin-prettier": "^5.5.4",
+		"eslint-plugin-react": "^7.37.5",
+		"eslint-plugin-react-hooks": "^7.0.1",
+		"eslint-plugin-simple-import-sort": "^12.1.1",
+		"globals": "^16.4.0",
+		"prettier": "3.6.2",
+		"typescript-eslint": "^8.46.2"
+	}
+}

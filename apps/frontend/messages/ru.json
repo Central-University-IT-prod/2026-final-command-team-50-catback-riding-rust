@@ -1,0 +1,107 @@
+{
+	"Home": {
+		"loading": "Загрузка...",
+		"counter": {
+			"label": "Число: {count}",
+			"increment": "Увеличить число",
+			"textLabel": "Текст: {text}",
+			"update": "Обновить текст",
+			"reset": "Сбросить"
+		},
+		"hello": {
+			"button": "Получить сообщение",
+			"responseTitle": "Ответ сервера:",
+			"placeholder": "Нажать на кнопку"
+		},
+		"analyze": {
+			"button": "Запустить анализ",
+			"priceCard": "Прогноз цены",
+			"statsCard": "Статистика",
+			"marketCard": "Анализ маркетплейсов",
+			"table": {
+				"name": "Название",
+				"value": "Значение",
+				"population": "Население",
+				"pharmacies": "Аптеки",
+				"shops": "Магазины"
+			},
+			"empty": "Нет данных для отображения",
+			"canOpen": "Можно открыть:",
+			"yes": "Да",
+			"no": "Нет",
+			"tariffs": "Тарифов:",
+			"subsidy": "Субсидия:",
+			"size": "Размер:"
+		}
+	},
+	"Profile": {
+		"settings": "Настройки",
+		"profile": "Профиль",
+		"language": "Язык",
+		"name": "Имя",
+		"email": "Email",
+		"namePlaceholder": "Введите имя",
+		"save": "Сохранить",
+		"saving": "Сохранение...",
+		"changeLanguage": "Изменить",
+		"changeName": "Изменить",
+		"changeAvatar": "Нажмите, чтобы изменить аватарку",
+		"uploading": "Загрузка...",
+		"errors": {
+			"updateName": "Ошибка обновления имени",
+			"invalidFileType": "Недопустимый тип файла. Разрешены только изображения (JPEG, PNG, WebP, GIF).",
+			"fileTooLarge": "Файл слишком большой. Максимальный размер 5MB.",
+			"uploadFailed": "Не удалось загрузить аватар",
+			"uploadError": "Ошибка загрузки"
+		},
+		"dropmenu": {
+			"account": "Мой аккаунт",
+			"profile": "Профиль",
+			"logout": {
+				"button": "Выйти",
+				"attention": {
+					"header": "Вы уверены, что хотите выйти?",
+					"footer": "Вы сможете войти снова в любой момент."
+				}
+			}
+		}
+	},
+	"Footer": {
+		"protected": "Все права защищены.",
+		"confident": "Конфиденциальность",
+		"terms": "Условия использования"
+	},
+	"Auth": {
+		"login": {
+			"title": "С возвращением",
+			"subtitle": "Войдите в свой аккаунт",
+			"emailPlaceholder": "Email",
+			"passwordPlaceholder": "Пароль",
+			"loginButton": "Войти",
+			"loggingIn": "Вход...",
+			"noAccount": "Нет аккаунта?",
+			"createAccount": "Создать",
+			"orEmail": "или email",
+			"googleButton": "Google",
+			"errorLogin": "Ошибка при входе"
+		},
+		"register": {
+			"title": "Регистрация",
+			"subtitle": "Создайте новый аккаунт",
+			"namePlaceholder": "Ваше имя",
+			"emailPlaceholder": "Email",
+			"passwordPlaceholder": "Пароль",
+			"registerButton": "Зарегистрироваться",
+			"registering": "Создание...",
+			"hasAccount": "Уже есть аккаунт?",
+			"loginLink": "Войти",
+			"orEmail": "или email",
+			"googleButton": "Google",
+			"errorRegister": "Ошибка регистрации"
+		}
+	},
+	"Base": {
+		"cancel": "Отмена",
+		"change": "Изменить"
+	}
+}

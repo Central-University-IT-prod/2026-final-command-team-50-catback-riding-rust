@@ -1,0 +1,15 @@
+// [path]: apps/frontend/src/middleware.ts
+
+import createMiddleware from 'next-intl/middleware';
+
+export default createMiddleware({
+	locales: ['en', 'ru'],
+
+	defaultLocale: 'ru',
+
+	localePrefix: 'always',
+});
+
+export const config = {
+	matcher: ['/((?!api|_next|_vercel|.*\\..*).*)'],
+};

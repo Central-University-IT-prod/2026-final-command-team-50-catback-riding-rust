@@ -1,0 +1,22 @@
+{
+	"name": "@tealdeer/auth",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./client": "./src/client.ts"
+	},
+	"main": "./src/index.ts",
+	"types": "./src/index.ts",
+	"scripts": {
+		"lint": "eslint . && prettier --check .",
+		"fix": "eslint . --fix && prettier --write ."
+	},
+	"dependencies": {},
+	"devDependencies": {
+		"@tealdeer/tooling-config": "workspace:*",
+		"@types/node": "^22.19.1",
+		"typescript": "^5.9.3"
+	}
+}

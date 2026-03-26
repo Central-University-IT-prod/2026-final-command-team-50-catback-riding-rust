@@ -1,0 +1,107 @@
+{
+	"Home": {
+		"loading": "Loading...",
+		"counter": {
+			"label": "Count: {count}",
+			"increment": "Increase count",
+			"textLabel": "Text: {text}",
+			"update": "Update text",
+			"reset": "Reset"
+		},
+		"hello": {
+			"button": "Get message",
+			"responseTitle": "Server response:",
+			"placeholder": "Click the button"
+		},
+		"analyze": {
+			"button": "Run analysis",
+			"priceCard": "Price prediction",
+			"statsCard": "Statistics",
+			"marketCard": "Marketplace analysis",
+			"table": {
+				"name": "Name",
+				"value": "Value",
+				"population": "Population",
+				"pharmacies": "Pharmacies",
+				"shops": "Shops"
+			},
+			"empty": "No data to display",
+			"canOpen": "Can open:",
+			"yes": "Yes",
+			"no": "No",
+			"tariffs": "Tariffs:",
+			"subsidy": "Subsidy:",
+			"size": "Size:"
+		}
+	},
+	"Profile": {
+		"settings": "Settings",
+		"profile": "Profile",
+		"language": "Language",
+		"name": "Name",
+		"email": "Email",
+		"namePlaceholder": "Enter name",
+		"save": "Save",
+		"saving": "Saving...",
+		"changeLanguage": "Change",
+		"changeName": "Change",
+		"changeAvatar": "Click to change avatar",
+		"uploading": "Uploading...",
+		"errors": {
+			"updateName": "Error updating name",
+			"invalidFileType": "Invalid file type. Only images are allowed (JPEG, PNG, WebP, GIF).",
+			"fileTooLarge": "File is too large. Maximum size is 5MB.",
+			"uploadFailed": "Failed to upload avatar",
+			"uploadError": "Upload error"
+		},
+		"dropmenu": {
+			"account": "My account",
+			"profile": "Profile",
+			"logout": {
+				"button": "Logout",
+				"attention": {
+					"header": "Are you sure you want to exit?",
+					"footer": "You can log in again at any time."
+				}
+			}
+		}
+	},
+	"Footer": {
+		"protected": "All rights reserved",
+		"confident": "Confidentiality",
+		"terms": "Terms of Use"
+	},
+	"Auth": {
+		"login": {
+			"title": "Welcome back",
+			"subtitle": "Log in to your account",
+			"emailPlaceholder": "Email",
+			"passwordPlaceholder": "Password",
+			"loginButton": "Log in",
+			"loggingIn": "Logging in...",
+			"noAccount": "Don't have an account?",
+			"createAccount": "Sign up",
+			"orEmail": "or email",
+			"googleButton": "Google",
+			"errorLogin": "Login error"
+		},
+		"register": {
+			"title": "Sign up",
+			"subtitle": "Create a new account",
+			"namePlaceholder": "Your name",
+			"emailPlaceholder": "Email",
+			"passwordPlaceholder": "Password",
+			"registerButton": "Sign up",
+			"registering": "Creating...",
+			"hasAccount": "Already have an account?",
+			"loginLink": "Log in",
+			"orEmail": "or email",
+			"googleButton": "Google",
+			"errorRegister": "Registration error"
+		}
+	},
+	"Base": {
+		"cancel": "Cancel",
+		"change": "Change"
+	}
+}

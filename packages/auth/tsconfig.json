@@ -1,0 +1,8 @@
+{
+	"extends": "@tealdeer/tooling-config/typescript/base.json",
+	"compilerOptions": {
+		"types": ["node"],
+		"composite": true
+	},
+	"include": ["src/**/*"]
+}

@@ -1,0 +1,633 @@
+openapi: 3.1.0
+info:
+  title: TealDeer Auth API
+  description: |
+    API авторизации и управления профилем пользователя.
+
+    ## Архитектура
+    Фронтенд (Next.js) проксирует клиентские запросы через rewrites:
+    - Браузер → `localhost:3000/api/auth/*` → Next.js rewrite → `localhost:8000/api/auth/*`
+    - SSR/Server Actions → напрямую `localhost:8000/api/auth/*` (передают cookie из headers)
+
+    ## Аутентификация
+    Используется cookie `session_token` (HttpOnly, SameSite=Lax, Path=/).
+    Cookie устанавливается бэкендом через `Set-Cookie` при sign-up и sign-in.
+    Фронтенд передаёт cookie автоматически (браузер) или вручную (SSR через header forwarding).
+
+    ## Trailing Slash
+    Next.js настроен с `trailingSlash: true`. Все URL могут приходить как с `/` на конце, так и без.
+    Бэкенд **ОБЯЗАН** принимать оба варианта: `/api/auth/session` и `/api/auth/session/`.
+
+    ## Коды ошибок
+    Все ошибки возвращаются в формате `{ "message": "...", "code": "..." }`.
+    Поле `code` — машинный идентификатор для фронтенда, `message` — человекочитаемый текст.
+
+    ### Список кодов
+    | Код | HTTP | Описание |
+    |-----|------|----------|
+    | `INVALID_EMAIL` | 400 | Невалидный формат email |
+    | `WEAK_PASSWORD` | 400 | Пароль < 8 символов |
+    | `INVALID_NAME` | 400 | Пустое имя |
+    | `NAME_TOO_LONG` | 400 | Имя > 100 символов |
+    | `USER_EXISTS` | 409 | Email уже зарегистрирован |
+    | `INVALID_CREDENTIALS` | 401 | Неверный email или пароль |
+    | `UNAUTHORIZED` | 401 | Нет валидной сессии (cookie отсутствует/истёк/невалиден) |
+    | `UNKNOWN_PROVIDER` | 400 | Неподдерживаемый OAuth-провайдер |
+    | `NO_FILE` | 400 | Файл не передан |
+    | `INVALID_FILE_TYPE` | 400 | Недопустимый MIME-тип файла |
+    | `FILE_TOO_LARGE` | 400 | Файл превышает 5MB |
+
+    ## Рекомендации по реализации
+    - Пароли: хранить через **argon2id** или **bcrypt** (НЕ sha256)
+    - Токены сессий: crypto-random, минимум 32 байта
+    - ID сущностей: CUID2, UUIDv7, или nanoid
+    - Сессии: TTL 7 дней, продлевать при активности (sliding window) опционально
+    - Email: нормализовать к lowercase + trim перед сохранением
+  version: 1.0.0
+  contact:
+    name: TealDeer Team
+
+servers:
+  - url: http://localhost:8000
+    description: Local development (mock/real backend)
+
+tags:
+  - name: Auth
+    description: Регистрация, логин, выход, получение сессии
+  - name: User
+    description: Профиль пользователя (аватар, имя)
+
+paths:
+  /api/auth/sign-up/email:
+    post:
+      tags: [Auth]
+      summary: Регистрация по email
+      operationId: signUpEmail
+      description: |
+        Создаёт нового пользователя и сессию. Устанавливает `session_token` cookie.
+
+        Фронтенд отправляет:
+        ```json
+        { "email": "user@example.com", "password": "securePassword123", "name": "Иван" }
+        ```
+
+        Фронтенд ожидает: `SessionData` в теле + `Set-Cookie: session_token=...` в заголовках.
+
+        **Важно:** после успешной регистрации фронт делает `router.push('/')` → SSR вызовет
+        `GET /api/auth/session` с этой cookie. Если session не вернётся — пользователь
+        попадёт в бесконечный редирект на `/login`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpRequest"
+            example:
+              email: "user@example.com"
+              password: "securePassword123"
+              name: "Иван Иванов"
+      responses:
+        "201":
+          description: Пользователь создан, сессия активна
+          headers:
+            Set-Cookie:
+              description: |
+                `session_token=<token>; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`
+              schema:
+                type: string
+                example: "session_token=abc123; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionData"
+        "400":
+          description: Ошибка валидации полей
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalidEmail:
+                  summary: Невалидный email
+                  value:
+                    message: "Некорректный email"
+                    code: "INVALID_EMAIL"
+                weakPassword:
+                  summary: Слабый пароль
+                  value:
+                    message: "Пароль должен содержать минимум 8 символов"
+                    code: "WEAK_PASSWORD"
+                invalidName:
+                  summary: Пустое имя
+                  value:
+                    message: "Имя не может быть пустым"
+                    code: "INVALID_NAME"
+        "409":
+          description: Email уже занят
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "Пользователь с таким email уже существует"
+                code: "USER_EXISTS"
+
+  /api/auth/sign-in/email:
+    post:
+      tags: [Auth]
+      summary: Логин по email и паролю
+      operationId: signInEmail
+      description: |
+        Находит пользователя по email, проверяет пароль, создаёт новую сессию.
+        Устанавливает `session_token` cookie.
+
+        **Безопасность:** при неверном email ИЛИ пароле возвращать одинаковый ответ
+        `INVALID_CREDENTIALS` — не раскрывать, существует ли email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInRequest"
+            example:
+              email: "user@example.com"
+              password: "securePassword123"
+      responses:
+        "200":
+          description: Успешный логин
+          headers:
+            Set-Cookie:
+              description: |
+                `session_token=<token>; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionData"
+        "401":
+          description: Неверные учётные данные
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "Неверный email или пароль"
+                code: "INVALID_CREDENTIALS"
+
+  /api/auth/sign-in/social:
+    get:
+      tags: [Auth]
+      summary: OAuth-редирект на провайдера
+      operationId: signInSocial
+      description: |
+        Браузер делает полный переход (window.location.href) на этот URL.
+        Бэкенд должен вернуть 302-редирект на OAuth-провайдера.
+        После авторизации у провайдера — callback на бэкенд → создание/поиск юзера
+        → установка cookie → 302-редирект на `callbackURL`.
+
+        Фронтенд формирует URL так:
+        ```
+        /api/auth/sign-in/social/?provider=google&callbackURL=/
+        ```
+      parameters:
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [google]
+          description: Название OAuth-провайдера
+        - name: callbackURL
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri-reference
+          description: Куда перенаправить пользователя после OAuth (относительный путь, напр. `/`)
+      responses:
+        "302":
+          description: Редирект на OAuth-провайдера (или сразу на callbackURL после OAuth callback)
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            Set-Cookie:
+              description: Устанавливается на финальном редиректе (после callback от провайдера)
+              schema:
+                type: string
+        "400":
+          description: Неизвестный провайдер
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "Неподдерживаемый провайдер"
+                code: "UNKNOWN_PROVIDER"
+
+  /api/auth/session:
+    get:
+      tags: [Auth]
+      summary: Получить текущую сессию
+      operationId: getSession
+      description: |
+        Валидирует `session_token` cookie и возвращает данные сессии + пользователя.
+
+        Вызывается двумя способами:
+        1. **SSR (Server Components):** Next.js сервер извлекает cookie из входящего запроса
+           и передаёт в header `Cookie: session_token=...` напрямую на бэкенд.
+        2. **Клиент (браузер):** fetch с `credentials: 'include'` через Next.js rewrite proxy.
+
+        Если cookie отсутствует/невалиден/истёк — вернуть 401.
+        Фронт при 401 редиректит на `/login`.
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Активная сессия
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionData"
+        "401":
+          description: Нет активной сессии
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                message: "Не авторизован"
+                code: "UNAUTHORIZED"
+
+  /api/auth/sign-out:
+    post:
+      tags: [Auth]
+      summary: Выход из системы
+      operationId: signOut
+      description: |
+        Удаляет сессию на сервере и очищает cookie (Set-Cookie с Max-Age=0).
+        Тело запроса пустое.
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Сессия удалена
+          headers:
+            Set-Cookie:
+              description: |
+                `session_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+              example:
+                success: true
+        "401":
+          description: Нет активной сессии
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/user/icon:
+    get:
+      tags: [User]
+      summary: Получить аватарку текущего пользователя
+      operationId: getUserIcon
+      description: |
+        Возвращает URL аватарки авторизованного пользователя.
+        Вызывается из SSR (Server Component) с forwarded cookie.
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: URL аватарки (или null если не установлена)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [image]
+                properties:
+                  image:
+                    type: string
+                    nullable: true
+                    description: Относительный URL аватарки или null
+              examples:
+                withAvatar:
+                  summary: Аватарка установлена
+                  value:
+                    image: "/uploads/avatars/abc123.jpg"
+                noAvatar:
+                  summary: Аватарка не установлена
+                  value:
+                    image: null
+        "401":
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/user/avatar:
+    post:
+      tags: [User]
+      summary: Загрузить аватарку
+      operationId: uploadAvatar
+      description: |
+        Загружает файл аватарки. Вызывается из Server Action (Next.js),
+        который передаёт `FormData` и cookie.
+
+        Бэкенд получает `multipart/form-data` с полем `avatar`.
+
+        Допустимые MIME-типы: `image/jpeg`, `image/png`, `image/webp`, `image/gif`.
+        Максимальный размер: 5MB.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+                  description: Файл изображения
+      responses:
+        "200":
+          description: Аватарка загружена
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imageUrl]
+                properties:
+                  imageUrl:
+                    type: string
+                    description: Относительный URL загруженного файла
+                    example: "/uploads/avatars/a1b2c3d4.jpg"
+        "400":
+          description: Ошибка валидации файла
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                noFile:
+                  summary: Файл не передан
+                  value:
+                    message: "Файл не найден"
+                    code: "NO_FILE"
+                invalidType:
+                  summary: Неподдерживаемый формат
+                  value:
+                    message: "Недопустимый тип файла"
+                    code: "INVALID_FILE_TYPE"
+                tooLarge:
+                  summary: Превышен лимит
+                  value:
+                    message: "Файл слишком большой. Максимальный размер 5MB"
+                    code: "FILE_TOO_LARGE"
+        "401":
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/user/name:
+    patch:
+      tags: [User]
+      summary: Обновить имя пользователя
+      operationId: updateUserName
+      description: |
+        Обновляет имя текущего пользователя.
+        Вызывается из Server Action с `Content-Type: application/json` и forwarded cookie.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  description: Новое имя (trim перед сохранением)
+            example:
+              name: "Иван Иванов"
+      responses:
+        "200":
+          description: Имя обновлено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name]
+                properties:
+                  name:
+                    type: string
+                    description: Сохранённое имя (после trim)
+              example:
+                name: "Иван Иванов"
+        "400":
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                emptyName:
+                  summary: Пустое имя
+                  value:
+                    message: "Имя не может быть пустым"
+                    code: "INVALID_NAME"
+                tooLong:
+                  summary: Слишком длинное
+                  value:
+                    message: "Имя слишком длинное (максимум 100 символов)"
+                    code: "NAME_TOO_LONG"
+        "401":
+          description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session_token
+      description: |
+        Сессионная cookie.
+        - Имя: `session_token`
+        - Флаги: `HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`
+        - Устанавливается при sign-up и sign-in через `Set-Cookie`
+        - Очищается при sign-out через `Set-Cookie` с `Max-Age=0`
+        - Значение: crypto-random токен (base64url, 32+ байт)
+
+  schemas:
+    SignUpRequest:
+      type: object
+      required: [email, password, name]
+      properties:
+        email:
+          type: string
+          format: email
+          description: Email пользователя (нормализовать к lowercase + trim)
+          example: "user@example.com"
+        password:
+          type: string
+          format: password
+          minLength: 8
+          description: "Пароль (минимум 8 символов). Хранить через argon2id/bcrypt"
+          example: "securePassword123"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Отображаемое имя (trim перед сохранением)
+          example: "Иван Иванов"
+
+    SignInRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          description: Email (нормализовать к lowercase + trim)
+          example: "user@example.com"
+        password:
+          type: string
+          format: password
+          description: Пароль
+          example: "securePassword123"
+
+    User:
+      type: object
+      description: |
+        Публичные данные пользователя. Поле `image` — относительный URL
+        (напр. `/uploads/avatars/abc.jpg`) или null.
+      required: [id, name, email, emailVerified, image, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          description: Уникальный ID (CUID2, UUIDv7, nanoid)
+          example: "cm1abc2def3gh"
+        name:
+          type: string
+          example: "Иван Иванов"
+        email:
+          type: string
+          format: email
+          example: "user@example.com"
+        emailVerified:
+          type: boolean
+          description: Подтверждён ли email
+          example: false
+        image:
+          type: string
+          nullable: true
+          description: URL аватарки или null
+          example: "/uploads/avatars/abc123.jpg"
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC
+          example: "2026-03-13T15:40:47.998Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC
+          example: "2026-03-13T15:40:47.998Z"
+
+    Session:
+      type: object
+      description: Данные сессии. `token` совпадает со значением в cookie `session_token`.
+      required: [id, userId, token, expiresAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          description: Уникальный ID сессии
+          example: "cm1xyz4567890"
+        userId:
+          type: string
+          description: ID пользователя-владельца сессии
+          example: "cm1abc2def3gh"
+        token:
+          type: string
+          description: Токен сессии (то же значение что в cookie)
+          example: "dGhpcyBpcyBhIHRva2Vu..."
+        expiresAt:
+          type: string
+          format: date-time
+          description: Время истечения (UTC). По умолчанию +7 дней от создания
+          example: "2026-03-20T15:40:47.998Z"
+        ipAddress:
+          type: string
+          nullable: true
+          description: IP адрес при создании сессии
+          example: "192.168.1.1"
+        userAgent:
+          type: string
+          nullable: true
+          description: User-Agent при создании сессии
+          example: "Mozilla/5.0 (X11; Linux x86_64)..."
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-03-13T15:40:47.998Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-03-13T15:40:47.998Z"
+
+    SessionData:
+      type: object
+      description: |
+        Объединённые данные пользователя и сессии.
+        Это основной response для sign-up, sign-in, get-session.
+      required: [user, session]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        session:
+          $ref: "#/components/schemas/Session"
+
+    ErrorResponse:
+      type: object
+      description: |
+        Стандартный формат ошибки. Фронтенд парсит так:
+        ```ts
+        const body = await res.json();
+        // body.message — показать пользователю
+        // body.code — для программной логики
+        ```
+      required: [message, code]
+      properties:
+        message:
+          type: string
+          description: Человекочитаемое описание (можно показать пользователю)
+          example: "Неверный email или пароль"
+        code:
+          type: string
+          description: Машинный код ошибки (см. таблицу кодов выше)
+          example: "INVALID_CREDENTIALS"
